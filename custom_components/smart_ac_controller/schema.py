@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 import voluptuous as vol
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -52,3 +56,15 @@ CONTROLLER_SCHEMA = vol.Schema(
 
 # One controller or a list of controllers.
 CONTROLLERS_SCHEMA = vol.All(cv.ensure_list, [CONTROLLER_SCHEMA])
+
+
+def validate_setpoints(config: Mapping[str, Any]) -> str | None:
+    """Return a config flow error key if the setpoints are inconsistent."""
+    if config[CONF_LOW_SETPOINT] >= config[CONF_TARGET_TEMPERATURE]:
+        return "low_setpoint_not_below_target"
+    return None
+
+
+def entry_config(entry: ConfigEntry) -> dict[str, Any]:
+    """Return the effective settings of a config entry (data overlaid by options)."""
+    return {**entry.data, **entry.options}

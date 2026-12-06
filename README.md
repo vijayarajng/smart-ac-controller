@@ -22,7 +22,29 @@ Copy `custom_components/smart_ac_controller/` into your Home Assistant `config/c
 
 ## Configuration
 
-Add this to `configuration.yaml`:
+### UI setup (recommended)
+
+1. Go to **Settings > Devices & services > Add integration** and choose **Smart AC Controller**.
+2. Pick the climate entity to control and adjust the settings:
+
+| Field | Default | Description |
+| --- | --- | --- |
+| Name | `Smart AC Controller` | Entity name. |
+| Climate entity | required | The climate entity to control. Cannot be changed later. |
+| Temperature sensor | — | Optional temperature sensor used instead of the wrapped device's temperature. |
+| Dry setpoint | `24` | Target temperature while drying. Must be higher than the cooling setpoint. |
+| Cooling setpoint | `18` | Setpoint used in cool mode. |
+| Fan-only delta | `2` | Degrees below the dry setpoint before switching to fan only. |
+| Back-to-cool delta | `2` | Degrees above the dry setpoint before switching back to cool. |
+| Polling interval | `0` | Seconds between temperature checks. `0` relies on state-change events. |
+
+Add one controller per climate entity; a second one for the same climate entity is rejected.
+
+To change a setting later, open the controller under **Devices & services** and choose **Configure**. The controller reloads when you save. Everything except the climate entity can be changed; to control a different climate entity, add a new controller.
+
+### YAML (alternative)
+
+YAML configuration remains fully supported. Add this to `configuration.yaml`:
 
 ```yaml
 smart_ac_controller:
@@ -51,9 +73,11 @@ smart_ac_controller:
 | `poll_interval` | `0` | Polling interval in seconds. `0` relies on state-change events. |
 | `unique_id` | — | Enables UI management of the entity (name, area, icon). |
 
+YAML controllers and UI controllers are independent. If you add a UI controller for a climate entity that is already configured in YAML, you get two controller entities, so remove the YAML entry first.
+
 The configuration is validated when Home Assistant loads it, so a missing `target_climate` or a misspelled option is reported in the log instead of being ignored.
 
-### Legacy form
+#### Legacy form
 
 The older form under `climate:` is still supported:
 

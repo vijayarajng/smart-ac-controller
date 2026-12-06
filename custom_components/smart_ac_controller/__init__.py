@@ -11,8 +11,9 @@ temperature instead of the wrapped climate device.  The controller can also
 poll the temperature at a configurable interval (in seconds) if the
 underlying devices do not push state updates reliably.
 
-To configure this platform, add a section like the following to your
-`configuration.yaml`:
+The preferred way to set up a controller is from the UI (Settings > Devices &
+services > Add integration > Smart AC Controller). YAML remains supported:
+add a section like the following to your `configuration.yaml`:
 
 ```yaml
 smart_ac_controller:
@@ -45,12 +46,15 @@ import logging
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import discovery
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .schema import CONTROLLERS_SCHEMA
+
+PLATFORMS = [Platform.CLIMATE]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +76,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Smart AC Controller from a config entry (not used here)."""
-    # This integration currently only supports YAML configuration.
+    """Set up Smart AC Controller from a config entry."""
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload a config entry."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

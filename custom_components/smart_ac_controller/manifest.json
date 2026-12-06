@@ -1,10 +1,11 @@
 {
     "domain": "smart_ac_controller",
     "name": "Smart AC Controller",
-    "version": "0.4.1",
+    "version": "0.5.0",
     "documentation": "https://github.com/vijayarajng/smart-ac-controller",
     "issue_tracker": "https://github.com/vijayarajng/smart-ac-controller/issues",
     "requirements": [],
+    "config_flow": true,
     "codeowners": ["@vijayarajng"],
     "iot_class": "local_polling",
     "integration_type": "entity"

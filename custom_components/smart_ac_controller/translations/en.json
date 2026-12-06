@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Smart AC Controller",
+        "description": "Wrap an existing climate entity and cycle it between cool, dry and fan only based on the room temperature.",
+        "data": {
+          "name": "Name",
+          "target_climate": "Climate entity",
+          "temperature_sensor": "Temperature sensor",
+          "target_temperature": "Dry setpoint",
+          "low_setpoint": "Cooling setpoint",
+          "delta_fan": "Fan-only delta",
+          "delta_cool": "Back-to-cool delta",
+          "poll_interval": "Polling interval"
+        },
+        "data_description": {
+          "name": "Name of the controller entity.",
+          "target_climate": "The AC climate entity to control. It cannot be changed later.",
+          "temperature_sensor": "Optional. Used instead of the climate entity's own temperature reading.",
+          "target_temperature": "Target temperature while drying. This is the setpoint shown on the controller.",
+          "low_setpoint": "Setpoint sent to the AC while cooling. Must be lower than the dry setpoint.",
+          "delta_fan": "Switch to fan only when the room is this many degrees below the dry setpoint.",
+          "delta_cool": "Switch back to cool when the room is this many degrees above the dry setpoint.",
+          "poll_interval": "Seconds between temperature checks. 0 relies on state changes only."
+        }
+      }
+    },
+    "error": {
+      "low_setpoint_not_below_target": "The cooling setpoint must be lower than the dry setpoint."
+    },
+    "abort": {
+      "already_configured": "A controller for this climate entity is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Smart AC Controller settings",
+        "description": "Changes are applied when you submit; the controller reloads automatically.",
+        "data": {
+          "name": "Name",
+          "temperature_sensor": "Temperature sensor",
+          "target_temperature": "Dry setpoint",
+          "low_setpoint": "Cooling setpoint",
+          "delta_fan": "Fan-only delta",
+          "delta_cool": "Back-to-cool delta",
+          "poll_interval": "Polling interval"
+        },
+        "data_description": {
+          "name": "Name of the controller entity.",
+          "temperature_sensor": "Optional. Used instead of the climate entity's own temperature reading.",
+          "target_temperature": "Target temperature while drying. This is the setpoint shown on the controller.",
+          "low_setpoint": "Setpoint sent to the AC while cooling. Must be lower than the dry setpoint.",
+          "delta_fan": "Switch to fan only when the room is this many degrees below the dry setpoint.",
+          "delta_cool": "Switch back to cool when the room is this many degrees above the dry setpoint.",
+          "poll_interval": "Seconds between temperature checks. 0 relies on state changes only."
+        }
+      }
+    },
+    "error": {
+      "low_setpoint_not_below_target": "The cooling setpoint must be lower than the dry setpoint."
+    }
+  }
+}

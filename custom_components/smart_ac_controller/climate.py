@@ -54,6 +54,7 @@ from typing import Any, Optional
 
 import voluptuous as vol
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.components.climate import (
     ClimateEntity,
@@ -83,7 +84,7 @@ from .const import (
     DEFAULT_DELTA_COOL,
     DEFAULT_POLL_INTERVAL,
 )
-from .schema import CONTROLLERS_SCHEMA
+from .schema import CONTROLLERS_SCHEMA, entry_config
 
 try:
     from homeassistant.components.climate import RestoreClimate
@@ -164,6 +165,37 @@ async def async_setup_platform(
     async_add_entities(entities, update_before_add=True)
 
 
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities
+) -> None:
+    """Set up a Smart AC Controller climate entity from a config entry."""
+    conf = entry_config(entry)
+    target_temperature = conf.get(CONF_TARGET_TEMPERATURE, DEFAULT_TARGET_TEMPERATURE)
+    # The dry setpoint is restored across restarts, but a value the user has
+    # just changed in the options must win over the restored one.
+    applied = hass.data.setdefault(DOMAIN, {})
+    restore_target = applied.get(entry.entry_id, target_temperature) == target_temperature
+    applied[entry.entry_id] = target_temperature
+    async_add_entities(
+        [
+            SmartACClimate(
+                hass,
+                conf.get(CONF_NAME, "Smart AC Controller"),
+                conf[CONF_TARGET_CLIMATE],
+                conf.get(CONF_TEMPERATURE_SENSOR),
+                target_temperature,
+                conf.get(CONF_LOW_SETPOINT, DEFAULT_LOW_SETPOINT),
+                conf.get(CONF_DELTA_FAN, DEFAULT_DELTA_FAN),
+                conf.get(CONF_DELTA_COOL, DEFAULT_DELTA_COOL),
+                conf.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL),
+                entry.entry_id,
+                restore_target,
+            )
+        ],
+        update_before_add=True,
+    )
+
+
 class SmartACClimate(RestoreClimate):
     """A climate entity that automatically cycles AC modes based on temperature."""
 
@@ -179,8 +211,10 @@ class SmartACClimate(RestoreClimate):
         delta_cool: float,
         poll_interval: float,
         unique_id: Optional[str],
+        restore_target: bool = True,
     ) -> None:
         self.hass = hass
+        self._restore_target = restore_target
         self._name = name
         self._target_climate = target_climate
         self._temperature_sensor = temperature_sensor
@@ -363,7 +397,11 @@ class SmartACClimate(RestoreClimate):
                 restored_target = float(last_state.attributes.get(ATTR_TEMPERATURE))
             except (ValueError, TypeError):
                 pass
-        if restored_target is not None and restored_target > self._low_setpoint:
+        if (
+            self._restore_target
+            and restored_target is not None
+            and restored_target > self._low_setpoint
+        ):
             self._target_temp = restored_target
 
         if last_state is not None:
