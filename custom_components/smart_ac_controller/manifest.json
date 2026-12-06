@@ -1,10 +1,11 @@
 {
     "domain": "smart_ac_controller",
     "name": "Smart AC Controller",
+    "categories": ["climate.heat_pumps_air_conditioning"],
     "codeowners": ["@vijayarajng"],
     "config_flow": true,
     "documentation": "https://github.com/vijayarajng/smart-ac-controller",
-    "integration_type": "entity",
+    "integration_type": "service",
     "iot_class": "local_polling",
     "issue_tracker": "https://github.com/vijayarajng/smart-ac-controller/issues",
     "requirements": [],

@@ -1,9 +1,17 @@
 name: Validate
 
+# A pull request runs once through pull_request; push covers only main,
+# so a same-repo PR branch is not validated twice.
 on:
   push:
+    branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 0 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   hassfest:
