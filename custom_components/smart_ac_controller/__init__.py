@@ -1,0 +1,72 @@
+"""
+Smart AC Controller integration.
+
+This integration exposes a climate entity that wraps an existing climate device.
+Its auto mode switches between cooling, drying, and fan‑only modes based on the
+ambient temperature and a user‑defined dry setpoint. A low setpoint is used
+whenever cooling is required. When the temperature crosses configurable
+thresholds around the dry setpoint, the entity cycles the wrapped climate
+between cool, dry and fan‑only modes. Optionally, an external sensor can supply the current
+temperature instead of the wrapped climate device.  The controller can also
+poll the temperature at a configurable interval (in seconds) if the
+underlying devices do not push state updates reliably.
+
+To configure this platform, add a section like the following to your
+`configuration.yaml`:
+
+```yaml
+smart_ac_controller:
+  - name: Bedroom AC Controller
+    target_climate: climate.bedroom_ac
+    # optional external sensor
+    temperature_sensor: sensor.bedroom_temperature
+    # dry setpoint used by the controller; restored from the wrapper state
+    target_temperature: 24
+    # low setpoint used when cooling
+    low_setpoint: 18
+    # optional unified delta for switching to fan and back to cool
+    delta: 2
+    # separate deltas for switching thresholds (overrides `delta` if set)
+    delta_fan: 1.5    # switch to fan‑only when below target − delta_fan
+    delta_cool: 3.0   # switch back to cool when above target + delta_cool
+    # optional polling interval in seconds; 0 disables polling
+    poll_interval: 30
+    # optional unique id to register this entity for UI management
+    unique_id: bedroom_ac_controller
+```
+
+See `climate.py` for details.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import discovery
+from homeassistant.helpers.typing import ConfigType
+
+from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Set up the Smart AC Controller integration from YAML config."""
+    if DOMAIN not in config:
+        return True
+
+    # Forward config to climate platform
+    hass.async_create_task(
+        discovery.async_load_platform(hass, "climate", DOMAIN, {}, config)
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up Smart AC Controller from a config entry (not used here)."""
+    # This integration currently only supports YAML configuration.
+    return True
