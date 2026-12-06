@@ -1,13 +1,26 @@
 # Smart AC Controller
 
-Set your room temperature once and let it manage the AC. Smart AC Controller wraps an AC you already control in Home Assistant and switches it between **Cool**, **Dry** and **Fan only** as the room changes temperature.
+**Cool down fast, then let Dry mode keep you comfortable for less energy.**
 
-- **Cools** when the room is above your target.
-- **Dries** once the room reaches the target, to take the humidity out without overcooling.
-- **Fan only** when the room drops well below the target, to save energy.
-- **Cools again** when the room warms back up past the target.
-- Uses a temperature sensor of your choice, or the AC's own temperature reading.
-- Passes fan and swing settings through from the wrapped AC.
+In a humid climate, a lot of what makes a room feel hot is the humidity, not just the temperature. Your AC's **Dry** mode removes that moisture and gives much of the comfort of full cooling while using less energy. Dry mode on its own is slow to bring a hot room down, though, so most people leave the AC on Cool and pay for it.
+
+Smart AC Controller wraps the AC you already have in Home Assistant and does the switching for you:
+
+1. **Jump-start with Cool.** It starts the AC cooling toward a low setpoint, so a hot room comes down quickly.
+2. **Switch to Dry at your target.** Once the room reaches the temperature you set, it hands over to Dry mode, which holds the room comfortable on less energy.
+3. **Drop to Fan only if the room gets too cold**, to save even more.
+4. **Cool again if the room warms back up** past your target by a margin you choose, then repeat.
+
+You set the target once. The controller handles the rest.
+
+**A good fit if** you live somewhere warm and humid, and you want a room that feels comfortable without running the AC at full cooling all day.
+**Not much use if** your climate is dry. Dry mode saves energy by removing humidity, so the benefit comes from there being humidity to remove.
+
+Also:
+
+- Use any temperature sensor in the room, or the AC's own reading.
+- Fan and swing settings pass through from the wrapped AC.
+- Set it up from the Home Assistant UI. No YAML needed.
 
 <!-- ha-marketplace:exclude-start -->
 ## Install
