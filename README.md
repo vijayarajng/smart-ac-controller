@@ -51,6 +51,27 @@ smart_ac_controller:
 | `poll_interval` | `0` | Polling interval in seconds. `0` relies on state-change events. |
 | `unique_id` | — | Enables UI management of the entity (name, area, icon). |
 
+The configuration is validated when Home Assistant loads it, so a missing `target_climate` or a misspelled option is reported in the log instead of being ignored.
+
+### Legacy form
+
+The older form under `climate:` is still supported:
+
+```yaml
+climate:
+  - platform: smart_ac_controller
+    smart_ac_controller:
+      - name: Bedroom AC Controller
+        target_climate: climate.bedroom_ac
+```
+
+## Development
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```
+
 ## License
 
-Add a license before publishing. See [choosealicense.com](https://choosealicense.com/).
+[MIT](LICENSE)

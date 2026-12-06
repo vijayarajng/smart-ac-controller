@@ -83,6 +83,7 @@ from .const import (
     DEFAULT_DELTA_COOL,
     DEFAULT_POLL_INTERVAL,
 )
+from .schema import CONTROLLERS_SCHEMA
 
 try:
     from homeassistant.components.climate import RestoreClimate
@@ -94,39 +95,16 @@ except ImportError:
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORM_SCHEMA = cv.PLATFORM_SCHEMA.extend(
-    {
-        vol.Required(DOMAIN): vol.All(
-            cv.ensure_list,
-            [
-                {
-                    vol.Required(CONF_TARGET_CLIMATE): cv.entity_id,
-                    vol.Optional(CONF_TEMPERATURE_SENSOR): cv.entity_id,
-                    vol.Optional(CONF_NAME, default="Smart AC Controller"): cv.string,
-                    vol.Optional(
-                        CONF_TARGET_TEMPERATURE, default=DEFAULT_TARGET_TEMPERATURE
-                    ): vol.Coerce(float),
-                    vol.Optional(CONF_LOW_SETPOINT, default=DEFAULT_LOW_SETPOINT): vol.Coerce(float),
-                    # Legacy single delta option.  If provided, it will be used for both
-                    # fan and cool thresholds unless the separate deltas are set.
-                    vol.Optional(CONF_DELTA): vol.Coerce(float),
-                    # Separate delta options for fan and cool thresholds
-                    vol.Optional(CONF_DELTA_FAN): vol.Coerce(float),
-                    vol.Optional(CONF_DELTA_COOL): vol.Coerce(float),
-                    # Polling interval option for periodic temperature polling (seconds).
-                    vol.Optional(CONF_POLL_INTERVAL, default=DEFAULT_POLL_INTERVAL): vol.All(
-                        vol.Coerce(float), vol.Range(min=0)
-                    ),
-                    # Optional unique_id for the climate entity.  When set,
-                    # the entity will be registered with this identifier in
-                    # Home Assistant's entity registry, allowing UI-based
-                    # editing (name, area, icon, etc.).
-                    vol.Optional(CONF_UNIQUE_ID): cv.string,
-                }
-            ],
-        )
-    }
-)
+# Legacy configuration form:
+#
+#   climate:
+#     - platform: smart_ac_controller
+#       smart_ac_controller:
+#         - name: ...
+#
+# The preferred form is the top-level `smart_ac_controller:` key, which is
+# validated by CONFIG_SCHEMA in __init__.py and passed in via discovery_info.
+PLATFORM_SCHEMA = cv.PLATFORM_SCHEMA.extend({vol.Required(DOMAIN): CONTROLLERS_SCHEMA})
 
 
 async def async_setup_platform(
@@ -136,7 +114,10 @@ async def async_setup_platform(
     discovery_info: Optional[dict[str, Any]] = None,
 ) -> None:
     """Set up Smart AC Controller climate entities from YAML configuration."""
-    controllers = config.get(DOMAIN)
+    if discovery_info is not None:
+        controllers = discovery_info.get(DOMAIN)
+    else:
+        controllers = config.get(DOMAIN)
     if not controllers:
         _LOGGER.warning("No Smart AC Controllers configured")
         return

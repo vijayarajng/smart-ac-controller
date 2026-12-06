@@ -50,8 +50,11 @@ from homeassistant.helpers import discovery
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
+from .schema import CONTROLLERS_SCHEMA
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = vol.Schema({DOMAIN: CONTROLLERS_SCHEMA}, extra=vol.ALLOW_EXTRA)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -59,9 +62,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if DOMAIN not in config:
         return True
 
-    # Forward config to climate platform
+    # Forward the validated controllers to the climate platform.
     hass.async_create_task(
-        discovery.async_load_platform(hass, "climate", DOMAIN, {}, config)
+        discovery.async_load_platform(
+            hass, "climate", DOMAIN, {DOMAIN: config[DOMAIN]}, config
+        )
     )
     return True
 

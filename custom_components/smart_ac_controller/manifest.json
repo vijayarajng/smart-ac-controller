@@ -1,7 +1,7 @@
 {
     "domain": "smart_ac_controller",
     "name": "Smart AC Controller",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "documentation": "https://github.com/vijayarajng/smart-ac-controller",
     "issue_tracker": "https://github.com/vijayarajng/smart-ac-controller/issues",
     "requirements": [],
