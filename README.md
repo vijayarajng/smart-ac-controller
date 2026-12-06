@@ -1,50 +1,69 @@
 # Smart AC Controller
 
-A Home Assistant climate entity that wraps an existing AC climate device and automatically cycles it between **cool**, **dry** and **fan only** modes based on room temperature.
+Set your room temperature once and let it manage the AC. Smart AC Controller wraps an AC you already control in Home Assistant and switches it between **Cool**, **Dry** and **Fan only** as the room changes temperature.
 
-- Sets the wrapped device to `cool` with a low setpoint when cooling is needed.
-- Switches to `dry` at the target (dry) setpoint.
-- Switches to `fan_only` when the room falls `delta_fan` degrees below the target.
-- Switches back to `cool` when the room rises `delta_cool` degrees above the target.
-- Optional external temperature sensor, and optional polling interval.
-- Forwards fan and swing modes from the wrapped device.
+- **Cools** when the room is above your target.
+- **Dries** once the room reaches the target, to take the humidity out without overcooling.
+- **Fan only** when the room drops well below the target, to save energy.
+- **Cools again** when the room warms back up past the target.
+- Uses a temperature sensor of your choice, or the AC's own temperature reading.
+- Passes fan and swing settings through from the wrapped AC.
 
-## Installation
+<!-- ha-marketplace:exclude-start -->
+## Install
 
 ### HACS (recommended)
 
-1. In HACS, open **Custom repositories** and add `https://github.com/vijayarajng/smart-ac-controller` as an **Integration**.
-2. Install **Smart AC Controller** and restart Home Assistant.
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=vijayarajng&repository=smart-ac-controller&category=integration)
+
+1. In HACS, open the top-right menu > **Custom repositories**, add
+   `https://github.com/vijayarajng/smart-ac-controller` with type **Integration**
+   (or use the button above).
+2. Find **Smart AC Controller** in HACS and select **Download**.
+3. Restart Home Assistant.
 
 ### Manual
 
-Copy `custom_components/smart_ac_controller/` into your Home Assistant `config/custom_components/` folder and restart.
+1. Download the [latest release](https://github.com/vijayarajng/smart-ac-controller/releases/latest) and extract it.
+2. Copy `custom_components/smart_ac_controller` into your `config/custom_components/` folder.
+3. Restart Home Assistant.
 
-## Configuration
+<!-- ha-marketplace:exclude-end -->
 
-### UI setup (recommended)
+## Set it up
 
 1. Go to **Settings > Devices & services > Add integration** and choose **Smart AC Controller**.
-2. Pick the climate entity to control and adjust the settings:
+2. Pick the climate entity for your AC, for example `climate.bedroom_ac`.
+3. Adjust the settings if you want. The defaults suit most rooms. Select **Submit**.
 
-| Field | Default | Description |
+The controller appears as a climate entity you can use on dashboards and in automations. Set it to **Auto** to start the cycle. **Cool**, **Dry**, **Fan only** and **Off** still work by hand, and turn the automatic cycle off.
+
+### Settings
+
+| Setting | Default | What it does |
 | --- | --- | --- |
-| Name | `Smart AC Controller` | Entity name. |
-| Climate entity | required | The climate entity to control. Cannot be changed later. |
-| Temperature sensor | — | Optional temperature sensor used instead of the wrapped device's temperature. |
-| Dry setpoint | `24` | Target temperature while drying. Must be higher than the cooling setpoint. |
-| Cooling setpoint | `18` | Setpoint used in cool mode. |
-| Fan-only delta | `2` | Degrees below the dry setpoint before switching to fan only. |
-| Back-to-cool delta | `2` | Degrees above the dry setpoint before switching back to cool. |
-| Polling interval | `0` | Seconds between temperature checks. `0` relies on state-change events. |
+| Name | `Smart AC Controller` | The name of the controller entity. |
+| Climate entity | required | The AC to control. It can't be changed after setup. |
+| Temperature sensor | none | Optional. Uses this sensor's reading instead of the AC's. |
+| Dry setpoint | `24` | Your target temperature. Drying starts when the room reaches it. Must be higher than the cooling setpoint. |
+| Cooling setpoint | `18` | The temperature the AC aims for while cooling. |
+| Fan-only delta | `2` | Switch to fan only when the room is this many degrees below the dry setpoint. |
+| Back-to-cool delta | `2` | Switch back to cool when the room is this many degrees above the dry setpoint. |
+| Polling interval | `0` | Seconds between temperature checks. `0` reacts only to changes in the sensor or AC. |
 
-Add one controller per climate entity; a second one for the same climate entity is rejected.
+**To change a setting later**, open the controller under **Devices & services** and choose **Configure**. It reloads when you save. Everything except the AC can be changed. To control a different AC, add a new controller.
 
-To change a setting later, open the controller under **Devices & services** and choose **Configure**. The controller reloads when you save. Everything except the climate entity can be changed; to control a different climate entity, add a new controller.
+> **One controller per AC.** Adding a second controller for the same AC is refused.
 
-### YAML (alternative)
+## Troubleshooting
 
-YAML configuration remains fully supported. Add this to `configuration.yaml`:
+- **The controller doesn't switch modes.** Check the Home Assistant log (Settings > System > Logs) for `smart_ac_controller` messages. A setting that is out of range or misspelled is reported there.
+- **The AC doesn't have Dry or Fan only.** The controller can only use modes the AC supports. Look at the AC's `hvac_modes` attribute in Developer tools.
+- **I set up the same AC in YAML and in the UI.** That creates two controllers. Remove the YAML entry and restart.
+
+## YAML (alternative)
+
+You can also configure controllers in `configuration.yaml`. UI setup is simpler, and the settings table above applies to both.
 
 ```yaml
 smart_ac_controller:
@@ -54,32 +73,15 @@ smart_ac_controller:
     target_temperature: 24     # dry setpoint
     low_setpoint: 18           # used while cooling
     delta: 2                   # optional, sets both thresholds
-    delta_fan: 1.5             # optional, switch to fan_only below target - delta_fan
-    delta_cool: 3.0            # optional, switch back to cool above target + delta_cool
+    delta_fan: 1.5             # optional, fan-only threshold
+    delta_cool: 3.0            # optional, back-to-cool threshold
     poll_interval: 30          # optional, seconds; 0 disables polling
     unique_id: bedroom_ac_controller  # optional
 ```
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `target_climate` | required | The climate entity to control. |
-| `temperature_sensor` | — | External sensor used instead of the wrapped device's temperature. |
-| `name` | `Smart AC Controller` | Entity name. |
-| `target_temperature` | `24` | Dry setpoint. |
-| `low_setpoint` | `18` | Setpoint used in cool mode. |
-| `delta` | `2` | Sets both `delta_fan` and `delta_cool` unless they are given separately. |
-| `delta_fan` | `2` | Degrees below target before switching to fan only. |
-| `delta_cool` | `2` | Degrees above target before switching back to cool. |
-| `poll_interval` | `0` | Polling interval in seconds. `0` relies on state-change events. |
-| `unique_id` | — | Enables UI management of the entity (name, area, icon). |
+`delta` sets both thresholds unless `delta_fan` and `delta_cool` are given separately. YAML controllers and UI controllers are independent, so remove the YAML entry before adding a UI controller for the same AC.
 
-YAML controllers and UI controllers are independent. If you add a UI controller for a climate entity that is already configured in YAML, you get two controller entities, so remove the YAML entry first.
-
-The configuration is validated when Home Assistant loads it, so a missing `target_climate` or a misspelled option is reported in the log instead of being ignored.
-
-#### Legacy form
-
-The older form under `climate:` is still supported:
+The older `climate:` form still works:
 
 ```yaml
 climate:
