@@ -50,6 +50,7 @@ Refer to the Home Assistant climate documentation for supported HVAC modes
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Optional
 
 import voluptuous as vol
@@ -95,6 +96,20 @@ except ImportError:
         """Restore state on Core versions without RestoreClimate."""
 
 _LOGGER = logging.getLogger(__name__)
+
+# Wait this long before repeating a mode the AC has not left since the last
+# attempt. A command dropped while the AC is offline is retried once the
+# reported mode changes, and again after this interval if it never does.
+COMMAND_RETRY_SECONDS = 60
+
+# Underlying HVAC mode -> internal cycle state. Off and unavailable are
+# intentionally absent: a dropout must not forget the cycle, and switching
+# the AC off by hand must not be overwritten here.
+_DEVICE_MODE_TO_STATE = {
+    HVACMode.COOL: "cooling",
+    HVACMode.DRY: "drying",
+    HVACMode.FAN_ONLY: "fan",
+}
 
 # Legacy configuration form:
 #
@@ -241,6 +256,13 @@ class SmartACClimate(RestoreClimate):
         # internal state machine state: 'cooling', 'drying', 'fan'
         self._state: Optional[str] = None
         self._auto_cycle_active: bool = False
+        # True while a climate service call is in progress. State events from
+        # that call must not start another command; the loop runs once more
+        # after the call returns.
+        self._command_in_flight = False
+        self._state_changed_during_command = False
+        # command name -> (monotonic time sent, underlying state at that moment)
+        self._last_command: dict[str, tuple[float, Optional[str]]] = {}
 
         # When the controller calls set_temperature on the underlying climate
         # (to apply the low setpoint), the climate integration will emit a
@@ -529,6 +551,9 @@ class SmartACClimate(RestoreClimate):
     async def _handle_temperature_change(self, event):
         """Handle updates from the external temperature sensor."""
         await self._async_update_current_temperature()
+        if self._command_in_flight:
+            self._state_changed_during_command = True
+            return
         await self._async_control_loop()
 
     @callback
@@ -566,6 +591,12 @@ class SmartACClimate(RestoreClimate):
                         self._target_temp = new_temp
             except (ValueError, TypeError):
                 pass
+        # The service call that caused this event is still on the stack.
+        # Remember that the AC reported something and let that call's loop
+        # take another pass, instead of nesting a second command.
+        if self._command_in_flight:
+            self._state_changed_during_command = True
+            return
         await self._async_control_loop()
 
     async def _async_update_current_temperature(self) -> None:
@@ -646,23 +677,99 @@ class SmartACClimate(RestoreClimate):
             _LOGGER.warning("%s: Unsupported hvac_mode requested: %s", self.name, hvac_mode)
         self.async_write_ha_state()
 
+    def _reported_mode(self) -> Optional[str]:
+        """Return the underlying climate state, including unavailable."""
+        device = self.hass.states.get(self._target_climate)
+        if device is None:
+            return None
+        return device.state
+
+    def _sync_state_from_device(self) -> None:
+        """Set the cycle state from the mode the AC is actually in.
+
+        The cycle used to keep the mode it last requested. If that request
+        never landed (the AC was offline, or it came back in its previous
+        mode), a hot room produced no further commands. Unavailable is left
+        alone so a short dropout does not erase the cycle.
+        """
+        if self._command_in_flight:
+            return
+        mode = self._reported_mode()
+        if mode in (None, "", "unknown", "unavailable"):
+            return
+        try:
+            mapped = _DEVICE_MODE_TO_STATE[HVACMode(mode)]
+        except (ValueError, KeyError):
+            return
+        if mapped == self._state:
+            return
+        _LOGGER.debug(
+            "%s: AC reports %s, controller had %s",
+            self.name,
+            mode,
+            self._state,
+        )
+        self._state = mapped
+
+    def _repeat_too_soon(self, command: str) -> bool:
+        """True when this auto-cycle command was just sent and the AC has not moved."""
+        if not self._auto_cycle_active:
+            return False
+        previous = self._last_command.get(command)
+        if previous is None:
+            return False
+        sent_at, previous_mode = previous
+        if time.monotonic() - sent_at >= COMMAND_RETRY_SECONDS:
+            return False
+        return self._reported_mode() == previous_mode
+
+    def _remember_command(self, command: str) -> None:
+        """Record a command and the AC state it was sent against."""
+        self._last_command[command] = (time.monotonic(), self._reported_mode())
+
+    async def _async_call_climate(self, service: str, service_data: dict[str, Any]) -> None:
+        """Call a climate service. A failure is logged and does not stick the in-flight flag."""
+        self._command_in_flight = True
+        try:
+            await self.hass.services.async_call(
+                "climate",
+                service,
+                service_data,
+                blocking=True,
+            )
+        except Exception:
+            _LOGGER.warning(
+                "%s: Failed to call climate.%s for %s",
+                self.name,
+                service,
+                self._target_climate,
+                exc_info=True,
+            )
+            # Re-read the AC once this call returns. The mode we just stored
+            # is only a request, and the request did not land.
+            self._state_changed_during_command = True
+        finally:
+            self._command_in_flight = False
+
     async def _set_cool_mode(self) -> None:
         """Set underlying climate to cool mode with the low setpoint."""
+        if self._repeat_too_soon("cool"):
+            _LOGGER.debug("%s: Waiting before repeating COOL", self.name)
+            return
+        self._remember_command("cool")
         self._state = "cooling"
         self._hvac_mode = HVACMode.AUTO if self._auto_cycle_active else HVACMode.COOL
         # Arm this before the service call so any state change emitted during
         # the awaited call cannot overwrite the wrapper's dry target.
         self._ignore_next_target_update = True
         # Use set_temperature with hvac_mode to guarantee mode and setpoint
-        await self.hass.services.async_call(
-            "climate",
+        await self._async_call_climate(
             "set_temperature",
             {
                 "entity_id": self._target_climate,
                 "temperature": self._low_setpoint,
                 "hvac_mode": "cool",
             },
-            blocking=True,
         )
         _LOGGER.debug(
             "%s: Switch to COOL mode; low setpoint %.1f", self.name, self._low_setpoint
@@ -670,6 +777,10 @@ class SmartACClimate(RestoreClimate):
 
     async def _set_dry_mode(self) -> None:
         """Set underlying climate to dry mode with the target setpoint."""
+        if self._repeat_too_soon("dry"):
+            _LOGGER.debug("%s: Waiting before repeating DRY", self.name)
+            return
+        self._remember_command("dry")
         self._state = "drying"
         self._hvac_mode = HVACMode.AUTO if self._auto_cycle_active else HVACMode.DRY
         # Many climate integrations do not allow setting a target temperature
@@ -677,14 +788,12 @@ class SmartACClimate(RestoreClimate):
         # avoid passing a temperature to prevent errors.  The current
         # target temperature is still tracked internally for state machine
         # thresholds.
-        await self.hass.services.async_call(
-            "climate",
+        await self._async_call_climate(
             "set_hvac_mode",
             {
                 "entity_id": self._target_climate,
                 "hvac_mode": "dry",
             },
-            blocking=True,
         )
         _LOGGER.debug(
             "%s: Switch to DRY mode; target setpoint %.1f", self.name, self._target_temp
@@ -692,45 +801,27 @@ class SmartACClimate(RestoreClimate):
 
     async def _set_fan_mode(self) -> None:
         """Set underlying climate to fan only mode."""
+        if self._repeat_too_soon("fan"):
+            _LOGGER.debug("%s: Waiting before repeating FAN_ONLY", self.name)
+            return
+        self._remember_command("fan")
         self._state = "fan"
         self._hvac_mode = HVACMode.AUTO if self._auto_cycle_active else HVACMode.FAN_ONLY
         # Fan‑only mode should be activated via set_hvac_mode.  Do not set
         # temperature, as most integrations ignore it in fan mode.
-        await self.hass.services.async_call(
-            "climate",
+        await self._async_call_climate(
             "set_hvac_mode",
             {
                 "entity_id": self._target_climate,
                 "hvac_mode": "fan_only",
             },
-            blocking=True,
         )
         _LOGGER.debug("%s: Switch to FAN_ONLY mode", self.name)
 
-    async def _async_control_loop(self) -> None:
-        """Evaluate current temperature and adjust underlying climate accordingly.
-
-        Decisions are based on the active automatic cycle state, the current
-        temperature, and the configured thresholds. Manual cool/dry/fan modes
-        do not run this loop.
-        """
-        # Do nothing when the controller is off or current temperature unknown
-        if self._hvac_mode == HVACMode.OFF:
-            return
-            
-        # Only run automatic cycle when the wrapper is in AUTO mode.
-        if not self._auto_cycle_active:
-            return
-            
+    async def _apply_auto_cycle(self, high_threshold: float, low_threshold: float) -> None:
+        """Switch mode based on the current cycle state and temperature."""
         if self._current_temp is None:
-            _LOGGER.debug("%s: No current temperature, skipping control", self.name)
             return
-        # Compute thresholds: high threshold triggers a return to cooling
-        # when in fan mode; low threshold triggers fan mode when in dry
-        high_threshold = self._target_temp + self._delta_cool
-        low_threshold = self._target_temp - self._delta_fan
-        # Determine action based on the current underlying action while the
-        # wrapper remains in AUTO mode.
         if self._state is None:
             await self._set_cool_mode()
         elif self._state == "cooling":
@@ -762,5 +853,38 @@ class SmartACClimate(RestoreClimate):
             # until the high threshold is crossed.
             if self._current_temp >= high_threshold:
                 await self._set_cool_mode()
+
+    async def _async_control_loop(self) -> None:
+        """Evaluate current temperature and adjust underlying climate accordingly.
+
+        Decisions follow the mode the AC is actually in, the current
+        temperature, and the configured thresholds. A requested mode the AC
+        did not take is requested again. Manual cool/dry/fan modes do not
+        run this loop.
+        """
+        # Do nothing when the controller is off or current temperature unknown
+        if self._hvac_mode == HVACMode.OFF:
+            return
+
+        # Only run automatic cycle when the wrapper is in AUTO mode.
+        if not self._auto_cycle_active:
+            return
+
+        if self._current_temp is None:
+            _LOGGER.debug("%s: No current temperature, skipping control", self.name)
+            return
+        # A second pass picks up a mode the AC reported while the first
+        # command was still in flight (for example it came back from offline).
+        for _ in range(2):
+            self._sync_state_from_device()
+            self._state_changed_during_command = False
+            # High threshold returns to cooling from fan; low threshold
+            # enters fan from cool or dry. Recomputed each pass so a target
+            # change that arrived with the AC's state is included.
+            high_threshold = self._target_temp + self._delta_cool
+            low_threshold = self._target_temp - self._delta_fan
+            await self._apply_auto_cycle(high_threshold, low_threshold)
+            if not self._state_changed_during_command:
+                break
         # After any mode change, write the new state to Home Assistant
         self.async_write_ha_state()
